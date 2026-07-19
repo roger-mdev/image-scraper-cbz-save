@@ -1,13 +1,14 @@
-const { chromium } = require('playwright')
+const { chromium } = require('playwright-extra')
+const stealth = require('puppeteer-extra-plugin-stealth')()
 const cheerio = require('cheerio')
 const fs = require('fs/promises')
-const { domainToASCII } = require('url')
-const { link } = require('fs')
+
+chromium.use(stealth)
 
 COMIC_ID = "01J76XY7M0W9WWJ55VJYYB2J1S"
 BASE_URL = `https://weebcentral.com/series/${COMIC_ID}/full-chapter-list`
 SAVE_DIR = "C:\\Users\\Wiris\\Desktop\\testing_cbz"
-const urls = []
+SERIES_TITLE = "Tower-Of-God"
 
 async function getChapters() {
   const response = await fetch(BASE_URL)
@@ -24,27 +25,44 @@ async function getChapters() {
       }
     }]
   });
+
+  return links
 }
 
-getChapters()
+async function getPages(chapter) {
 
-// async function getPages(chapter) {
-//   const browser = await chromium.launch()
-//   const page = await browser.newPage()
-  
-//   page.on('request', async (request) => {
-//     const url = request.url()
+  console.log(`chapters recived by getPages`, chapter)
+  const browser = await chromium.launch()
+  const page = await browser.newPage()
+  await page.goto(chapter)
+  await page.waitForLoadState('networkidle')
 
-//     if (
-//       request.resourceType() === 'image' &&
-//       url.endsWith('.png') &&
-//       url.includes(`/${SERIES_TITLE}/`)
-//     ) {
-//       urls.push(url)
-//     }
-//   })
+  await page.waitForSelector('img', {state: 'attached', timeout: 10000})
 
-//   await page.goto(chapter)
-//   // think there is a timing issue here check later
-//   testUrl()
+  const urls = await page.evaluate(() => {
+    return Array.from(document.querySelectorAll('img')).map(img => img.src)
+  })
+  await page.waitForLoadState('networkidle')
+  await browser.close()
+  return urls
+}
+
+// async function downloadChapter() {
+//   for (const page of chapter) {
+//     await downloadImage()
+//   }
 // }
+
+// async function downloadAll(params) {
+//   for (const chapter of chapters) {
+//     await downloadChapter()
+//   }
+// }
+
+async function main() {
+  const chapters = await getChapters()
+  const urls = await getPages(chapters.links[0].url)
+  
+}
+
+main()
