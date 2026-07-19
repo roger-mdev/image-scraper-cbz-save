@@ -2,6 +2,7 @@ const { chromium } = require('playwright-extra')
 const stealth = require('puppeteer-extra-plugin-stealth')()
 const cheerio = require('cheerio')
 const fs = require('fs/promises')
+const { buffer } = require('stream/consumers')
 
 chromium.use(stealth)
 
@@ -44,25 +45,37 @@ async function getPages(chapter) {
   })
   await page.waitForLoadState('networkidle')
   await browser.close()
-  return urls
+
+  const filtered_urls = urls.filter(url => url.includes(SERIES_TITLE))
+
+  return filtered_urls
 }
 
-// async function downloadChapter() {
-//   for (const page of chapter) {
-//     await downloadImage()
-//   }
-// }
+async function downloadChapter(chapter) {
+  try {  
+    for (const [ i, page ] of chapter.entries()) {  
+      console.log(`downloading image`, page)
+      const response = await fetch(page)
+      const imageBuffer = await response.arrayBuffer()
 
-// async function downloadAll(params) {
-//   for (const chapter of chapters) {
-//     await downloadChapter()
-//   }
-// }
+      await fs.writeFile(
+        `${SAVE_DIR}\\${String(i + 1).padStart(3, "0")}.png`,
+        Buffer.from(imageBuffer)
+    )
+  }} catch (err) {
+  console.log(`issue occured with downloading an image `, err)
+}
+  await new Promise(resolve => setTimeout(resolve, 3000))
+}
 
-async function main() {
+async function downloadAll(chapters) {
+  for (const chapter of chapters.links) {
+    let urls = await getPages(chapter.url)
+    await downloadChapter(urls)
+  }
+}
+
+(async function main() {
   const chapters = await getChapters()
-  const urls = await getPages(chapters.links[0].url)
-  
-}
-
-main()
+  await downloadAll(chapters)
+})()
