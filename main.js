@@ -1,7 +1,9 @@
 const { chromium } = require('playwright-extra')
 const stealth = require('puppeteer-extra-plugin-stealth')()
 const cheerio = require('cheerio')
-const fs = require('fs/promises')
+const fs = require('fs')
+const archiver = require("archiver")
+const path = require('path')
 const { buffer } = require('stream/consumers')
 
 chromium.use(stealth)
@@ -10,6 +12,36 @@ COMIC_ID = "01J76XY7M0W9WWJ55VJYYB2J1S"
 BASE_URL = `https://weebcentral.com/series/${COMIC_ID}/full-chapter-list`
 SAVE_DIR = "C:\\Users\\Wiris\\Desktop\\testing_cbz"
 SERIES_TITLE = "Tower-Of-God"
+
+const temp_dir = path.join(__dirname, 'temp')
+
+async function buildDirs() {
+  await fs.promises.mkdir(temp_dir, {recursive: true}).catch(err => console.log(err))
+  await fs.promises.mkdir(path.dirname(SAVE_DIR), {recursive: true})
+}
+
+async function compressToFinal(name) {
+  const output = fs.createWriteStream(path.join(SAVE_DIR, `${name}.cbz`))
+  const archive = new archiver.ZipArchive({
+    zlib: { level: 6 },
+  })
+
+  const done = new Promise((resolve, reject) => {
+    output.on('close', () => {
+      console.log(`${archive.pointer()} total bytes written`)
+      resolve()
+    })
+    archive.on('error', reject)
+    output.on('error', reject)
+  })
+
+  archive.pipe(output)
+  archive.directory(temp_dir, false)
+  await archive.finalize()
+  await done 
+
+  fs.rmSync(temp_dir, { recursive: true, force: true })
+}
 
 async function getChapters() {
   const response = await fetch(BASE_URL)
@@ -58,8 +90,8 @@ async function downloadChapter(chapter) {
       const response = await fetch(page)
       const imageBuffer = await response.arrayBuffer()
 
-      await fs.writeFile(
-        `${SAVE_DIR}\\${String(i + 1).padStart(3, "0")}.png`,
+      await fs.promises.writeFile(
+        `${temp_dir}\\${String(i + 1).padStart(3, "0")}.png`,
         Buffer.from(imageBuffer)
     )
   }} catch (err) {
@@ -69,13 +101,17 @@ async function downloadChapter(chapter) {
 }
 
 async function downloadAll(chapters) {
-  for (const chapter of chapters.links) {
+  for (const [ i, chapter] of chapters.links.entries()) {
     let urls = await getPages(chapter.url)
     await downloadChapter(urls)
+    await compressToFinal(chapter.name)
+    await buildDirs()
   }
 }
 
 (async function main() {
+  buildDirs()
   const chapters = await getChapters()
+  chapters.links.reverse()
   await downloadAll(chapters)
 })()
