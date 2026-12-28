@@ -8,16 +8,17 @@ const { buffer } = require('stream/consumers')
 
 chromium.use(stealth)
 
-COMIC_ID = "01J76XY7M0W9WWJ55VJYYB2J1S"
+COMIC_ID = "01J76XYCPSY3C4BNPBRY8JMCBE"
+SERIES_TITLE = "Solo-Leveling"
 BASE_URL = `https://weebcentral.com/series/${COMIC_ID}/full-chapter-list`
-SAVE_DIR = "C:\\Users\\Wiris\\Desktop\\testing_cbz"
-SERIES_TITLE = "Tower-Of-God"
+SAVE_DIR = `C:\\Users\\Wiris\\Desktop\\${SERIES_TITLE}`
+
 
 const temp_dir = path.join(__dirname, 'temp')
 
 async function buildDirs() {
   await fs.promises.mkdir(temp_dir, {recursive: true}).catch(err => console.log(err))
-  await fs.promises.mkdir(path.dirname(SAVE_DIR), {recursive: true})
+  await fs.promises.mkdir(SAVE_DIR, {recursive: true})
 }
 
 async function compressToFinal(name) {
@@ -64,11 +65,12 @@ async function getChapters() {
 
 async function getPages(chapter) {
 
-  console.log(`chapters recived by getPages`, chapter)
-  const browser = await chromium.launch()
+  const browser = await chromium.launch({ headless: true })
   const page = await browser.newPage()
-  await page.goto(chapter)
-  await page.waitForLoadState('networkidle')
+  await page.goto(`https://weebcentral.com${chapter}`)
+  await page.goBack({timeout: 100})
+  await page.goForward()
+  await page.waitForLoadState('networkidle', {timeout: false})
 
   await page.waitForSelector('img', {state: 'attached', timeout: 10000})
 
@@ -88,6 +90,7 @@ async function downloadChapter(chapter) {
     for (const [ i, page ] of chapter.entries()) {  
       console.log(`downloading image`, page)
       const response = await fetch(page)
+      if (!response.ok) throw new Error(`${response.status} for ${page}`)
       const imageBuffer = await response.arrayBuffer()
 
       await fs.promises.writeFile(
@@ -95,7 +98,7 @@ async function downloadChapter(chapter) {
         Buffer.from(imageBuffer)
     )
   }} catch (err) {
-  console.log(`issue occured with downloading an image `, err)
+  console.log(`issue occurred with downloading an image `, err)
 }
   await new Promise(resolve => setTimeout(resolve, 3000))
 }
@@ -110,8 +113,10 @@ async function downloadAll(chapters) {
 }
 
 (async function main() {
-  buildDirs()
+  await buildDirs()
   const chapters = await getChapters()
   chapters.links.reverse()
-  await downloadAll(chapters)
+  const count = fs.readdirSync(SAVE_DIR).filter(f => f.endsWith('.cbz')).length
+  const remaining = chapters.links.slice(count)
+  await downloadAll({ links: remaining })
 })()
