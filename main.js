@@ -86,7 +86,8 @@ async function getPages(chapter) {
     const browser = await chromium.launch({ headless: true })
     const page = await browser.newPage()
     await page.goto(`https://weebcentral.com${chapter}`)
-    await page.goBack({timeout: 100})
+    await page.goBack()
+	await new Promise(resolve => setTimeout(resolve, 1000))
     await page.goForward()
     await page.waitForLoadState('networkidle', {timeout: false})
 
