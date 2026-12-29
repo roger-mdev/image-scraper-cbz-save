@@ -43,9 +43,9 @@ Open a terminal in the extracted project folder.
 **Windows:** Right-click inside the project folder and select **Open in Terminal**.
 
 ### 5. Run the project
----
+
 **This step assumes you have node.js installed and added to path**
----
+
 Inside the terminal 
 ```node
 npm install
